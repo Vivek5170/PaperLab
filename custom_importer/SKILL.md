@@ -96,9 +96,45 @@ LaTeX conventions:
 * Answer line: copy a supplied key, or an explicit conclusion from the
   matching worked solution. Never promote an intermediate step to an
   answer or reconcile conflicting editions. Preserve conflicting source
-  evidence and record a `review_note`. Keep plain text inside the
-  bold braces, put any formula after the closing brace:
-  `\textbf{Answer: 3)} $v = 2$ m/s`.
+  evidence and record a `review_note`.
+* **The key must be plain text inside the bold braces.** The Builder's key
+  table shows only the visible text of the Answer line and ignores math, so
+  `\textbf{Answer: 3)} $v = 2$ m/s` (math only) shows a blank key. Write
+  `\textbf{Answer: 3) v = 2 m/s}`; a formula may follow the closing brace for
+  the reader: `\textbf{Answer: 3) v = √(2gh)} $v = \sqrt{2gh}$`. Use Unicode
+  in the key (`ρ`, `μ₀`, `²`, `√`), `v\_B` for a letter subscript and `\%`
+  for percent; no `$`, braces or backslash commands inside the braces, and
+  no space before the closing brace.
+* Exactly **one** Answer line per question. Several answers go into one key:
+  `\textbf{Answer: 6) (a) 5 m/s, (b) 7 m/s}`. Never a second Answer line,
+  `Q1:`/`Q2:` labels, or another paragraph that starts `Answer:`.
+* Never put `[UNREADABLE]` inside an Answer line; write
+  `Not explicitly stated in source.` when no readable conclusion is printed.
+* **Passages (`3-5_paragraph`)**: one block per sub-question, in order, with
+  the real local numbers (never the passage-local `1)`, `2)`, `3)`), each
+  Answer line holding only its own sub's key; number the stems in
+  `question_tex` the same way (`\textbf{3.}`, `\textbf{4.}`, `\textbf{5.}`):
+
+  ```latex
+  \textbf{Answer: 3) C}
+
+  \underline{\textbf{Solution for 3}}
+
+  <solution for 3>
+
+  \textbf{Answer: 4) A}
+
+  \underline{\textbf{Solution for 4}}
+
+  <solution for 4>
+  ```
+
+  Never combine keys (`3-(C), 4-(A)`) or use a range label (`3-5)`). A sub with
+  no worked solution keeps its block and says
+  `Only the answer key was supplied in the source; no worked solution is present.`
+  Passing the source's per-sub key as `answer_key` (`3-(C), 4-(A)` or
+  `1) c · 2) d`) lets `submit` rebuild a solution whose blocks are wrong but
+  whose sub-solutions are marked; otherwise it is rejected for you to fix.
 * Key but no worked solution: Answer line, then
   `No worked solution supplied in source.`
 * No key and no solution: `solution_tex` is exactly `no_solution_found`.

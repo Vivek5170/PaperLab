@@ -176,8 +176,10 @@ DESCRIPTIONS = {
     "submit_solution": (
         "Validate and save the COMPLETE current mapped printed solution with "
         "sfig references only. Call submit_question first. First line is "
-        r"\textbf{Answer: <fixed ID>)} followed by a source-supported key/formula; "
-        "plain text only inside bold braces. Blank line, "
+        r"\textbf{Answer: <fixed ID>) key} with the source-supported key as PLAIN TEXT inside the bold "
+        "braces (the key table ignores math; no $...$ or commands inside; a TeX formula may follow the "
+        "closing brace). Exactly one Answer line; an N-M_paragraph group repeats the Answer line and "
+        r"\underline{\textbf{Solution for N}} once per sub-question, in order, with the real numbers. Blank line, "
         r"\underline{\textbf{Solution for <fixed ID>}}, "
         "blank line, then all solution parts in order. "
         r"Figures use \includegraphics[width=\linewidth]{figures/sfig1.png}. "

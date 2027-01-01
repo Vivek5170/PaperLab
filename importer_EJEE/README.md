@@ -76,6 +76,32 @@ Use `python importer_EJEE/importer.py PHASE --config PART-CONFIG.json`.
 | `repair` / `approve` | Repair crops without the model, then record human approval against exact file hashes |
 | `export` | Verify again and write a `.plbundle`, including source refs, usage counters, reviews and verification |
 
+### Answer keys and question types
+
+`solution.tex` must open with an Answer line the Builder's key table can read. The table shows
+only the **visible text** of each `Answer:` paragraph (math is ignored) and assigns the k-th one
+to sub-question k, so the importer enforces (`answer_key.py`, used by `validate_item` and, for
+the custom importer, `Workspace.submit`):
+
+- the key is plain text inside the bold braces (`\textbf{Answer: 3) 2.5 m/s}`), with any formula
+  after the closing brace; no space before the brace;
+- exactly one Answer line per question; a passage (`N-M_paragraph`) has one
+  `Answer:` + `\underline{\textbf{Solution for N}}` block per sub-question, in order, with the
+  real archive numbers, and its stems in `question.tex` use the same numbers;
+- no other paragraph starts with `Answer:`, and `[UNREADABLE...]` never sits inside a key.
+
+`normalize_rendering` repairs only what needs no guessing: a space before the closing brace, a
+key written only as math (`key_text.tex_to_plain`, skipped when not certain), an empty key on an
+option question (letters taken from the source key), and a passage whose blocks are wrong but
+whose sub-solutions are marked (the per-sub keys come from the source key; the text is
+re-assembled from the original blocks, never retyped). Everything else is rejected with a message
+the model can act on. Valid lines are never touched.
+
+`qtype_hint.py` turns the source's own EJEE tag (Integer type, Numerical, Single/Multiple
+correct, Matrix match) into `ejee_qtype_hint` in the item metadata. It is advisory: the model's
+type is kept and a disagreement is recorded as `qtype_hint_conflict` in the item result. An
+`Integer type` card is `nni` for JEE Advanced and `int` for JEE Main; without the exam it gives no hint.
+
 ## 2. Review and repair
 
 Build the frontend with `npm --prefix frontend run build` (Windows:

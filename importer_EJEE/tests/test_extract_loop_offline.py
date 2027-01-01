@@ -130,6 +130,26 @@ with tempfile.TemporaryDirectory(dir=ROOT / "runs", ignore_cleanup_errors=True) 
     script[:] = [markup]
     r6 = extract_item(manifest, item6, cfg, run)
     assert r6["ok"] and r6["turns"] == 1, r6
+    # EJEE tag hint: shown to the model; a disagreement is recorded (advisory, the model's type is kept).
+    assert "qtype_hint_conflict" not in result       # item 1: Single correct -> scq, the model agreed
+    seen.clear()
+    row7 = {**row, "id": 8, "answer": "7", "qtype": "Integer type", "exam": "JEE Advanced", "type": "jadv"}
+    item7 = {**item, "number": "7", "question_rows": [row7]}; manifest["items"].append(item7)
+    s7 = "\\textbf{Answer: 7) 7}\n\nNo worked solution supplied in source."
+    script[:] = [[("submit_pair", {"paper_id": pid, "question_number": "7", "question_latex": "Find the integer $n$.",
+                                   "solution_latex": s7, "qtype": "num"})]]
+    r7 = extract_item(manifest, item7, cfg, run)
+    assert r7["ok"], r7
+    meta7 = json.loads(seen[0][1].content)
+    assert meta7["ejee_qtype_hint"]["qtype"] == "nni", meta7
+    assert r7["qtype_hint_conflict"] == {"chosen": "num", "hint": meta7["ejee_qtype_hint"]}, r7
+    # int vs nni is the sign-rule guess behind a medium hint, not a conflict
+    seen.clear()
+    item8 = {**item, "number": "8", "question_rows": [row7]}; manifest["items"].append(item8)
+    script[:] = [[("submit_pair", {"paper_id": pid, "question_number": "8", "question_latex": "Find the integer $n$.",
+                                   "solution_latex": s7.replace("7) 7", "8) 7"), "qtype": "int"})]]
+    r8 = extract_item(manifest, item8, cfg, run)
+    assert r8["ok"] and "qtype_hint_conflict" not in r8, r8
     # Ceiling: a model that never saves stops at the default 20 calls.
     seen.clear(); script[:] = [[("exact_crop", crop)]] * 40
     item2 = {**item, "number": "2"}; manifest["items"].append(item2)

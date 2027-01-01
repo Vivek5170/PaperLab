@@ -25,7 +25,7 @@ def _question_tex():
 
 
 def _solution_tex(number):
-    return (f'\\textbf{{Answer: {number})}}\n\n'
+    return (f'\\textbf{{Answer: {number}) B}}\n\n'
             f'\\underline{{\\textbf{{Solution for {number}}}}}\n\n'
             'A worked explanation long enough to pass the placeholder guard.\n')
 
@@ -99,7 +99,7 @@ def test_merge_copies_everything_with_new_ids(staged_run):
         assert c.execute('SELECT count(*) FROM token_usage').fetchone()[0] == 1
         assert c.execute('PRAGMA foreign_key_check').fetchall() == []
     assert (target.parent / 'Outputs' / '1' / '1' / 'solution.tex').read_text(
-        encoding='utf-8').startswith('\\textbf{Answer: 1)}')
+        encoding='utf-8').startswith('\\textbf{Answer: 1) B}')
     # Source PDF travelled with the paper, not left pointing at the temp run.
     assert Path(papers[0]['question_pdf_path']).is_file()
     assert str(rundir) not in papers[0]['question_pdf_path']

@@ -44,6 +44,23 @@ assert not bad["ok"] and bad["errors"], bad
 assert not ws.submit(pid, "3", "Q", "no_solution_found", "unknown", {"figure.png": str(fig)})["ok"]
 # Question-only item is fine.
 assert ws.submit(pid, "3", "Prove that $E = mc^2$.", "no_solution_found", "unknown")["ok"]
+# Passage: a combined key is rebuilt into one Answer block per sub-question from the source key;
+# a solution that cannot be split is rejected instead of being saved with a key the Builder misreads.
+passage_q = ("Read the passage.\n\n\\textbf{4.} First?\n\n\\begin{enumerate}\n\\item 1\n\\item 2\n\\end{enumerate}\n\n"
+             "\\textbf{5.} Second?\n\n\\begin{enumerate}\n\\item 1\n\\item 2\n\\end{enumerate}")
+combined = "\\textbf{Answer: 5)} 4-(A), 5-(B)\n\n\\underline{\\textbf{Solution for 5}}\n\n\\textbf{4.} Use energy.\n\n\\textbf{5.} Use momentum.\n"
+rp = ws.submit(pid, "4-5_paragraph", passage_q, combined, "par-scq", answer_key="4-(A), 5-(B)")
+assert rp["ok"], rp
+fixed = (tmp / "ws" / "Outputs" / str(pid) / "4-5_paragraph" / "solution.tex").read_text(encoding="utf-8")
+assert fixed.startswith("\\textbf{Answer: 4) A}") and "\\textbf{Answer: 5) B}" in fixed and "\\textbf{4.}" not in fixed, fixed
+unsplittable = "\\textbf{Answer: 7)} 6-(A), 7-(B)\n\n\\underline{\\textbf{Solution for 7}}\n\nOne undivided solution text that cannot be split."
+bad_p = ws.submit(pid, "6-7_paragraph", passage_q.replace("4.", "6.").replace("5.", "7."), unsplittable, "par-scq", answer_key="6-(A), 7-(B)")
+assert not bad_p["ok"] and any("expected labels" in e for e in bad_p["errors"]), bad_p
+ws.remove(pid, "4-5_paragraph"); ws.remove(pid, "6-7_paragraph")
+# A key written only as math is repaired to visible text (the key table ignores math).
+assert ws.submit(pid, "8", "Find $v$.", "\\textbf{Answer: 8)} $v = 2\\ \\text{m/s}$\n\n\\underline{\\textbf{Solution for 8}}\n\nWorking.", "num", answer_key="2")["ok"]
+assert (tmp / "ws" / "Outputs" / str(pid) / "8" / "solution.tex").read_text(encoding="utf-8").startswith("\\textbf{Answer: 8) v = 2 m/s}")
+ws.remove(pid, "8")
 problems = ws.check()
 assert any("Q2" in p for p in problems), problems   # the bad item blocks merge
 try:

@@ -18,6 +18,8 @@ import subprocess
 import time
 
 from bootstrap import ROOT, REPO, activate
+import answer_key
+from qtype_hint import item_qtype_hint
 
 
 def dump(path, value):
@@ -470,7 +472,7 @@ def _eqno_braced(tex):
     return ''.join(pieces)
 
 
-def normalize_rendering(tex, number=None):
+def normalize_rendering(tex, number=None, source_answer=None):
     """Keep valid TeX while targeting the unchanged PaperLab/KaTeX bridge.
 
     With ``number`` (the fixed local question_number), the Answer label and
@@ -478,6 +480,10 @@ def normalize_rendering(tex, number=None):
     the printed source label (1.3) instead of the local ID (3), while the DB,
     folders and reader all key on the local ID. Only these two marker
     patterns are touched -- equation tags like (1.22) are never rewritten.
+
+    ``source_answer`` is the source's own key (EJEE ``answer``). It is used only to repair
+    a solution whose Answer line is broken: an empty key on an option question, or the
+    per-sub keys of a passage (see ``answer_key``). Valid Answer lines are never touched.
     """
     tex = re.sub(r'\\eqno\s*\(([^)\n]+)\)', lambda m: r'\tag{' + m[1] + '}', tex)
     tex = _eqno_braced(tex)
@@ -561,6 +567,18 @@ def normalize_rendering(tex, number=None):
         if m and '\\textbf' not in m.group(2):
             lines[0] = m.group(1) + '} ' + m.group(2)
             tex = '\n'.join(lines)
+    if number is not None and answer_key.starts_with_answer(tex):
+        prange = paragraph_range(number)
+        if prange is None:
+            tex = answer_key.repair_answer_lines(tex, number, source_answer)
+        else:
+            # rebuild only when the per-sub block structure is wrong (labels, combined keys), never to
+            # overwrite a structurally correct solution
+            if answer_key.passage_structure_errors(tex, prange, require_headings=False):
+                rebuilt = answer_key.rebuild_paragraph_solution(tex, prange[0], prange[1], source_answer)
+                if rebuilt is not None:
+                    tex = rebuilt
+            tex = answer_key.repair_answer_lines(tex)
     escapes = {'\\': r'\textbackslash{}', '{': r'\{', '}': r'\}',
                '$': r'\$', '%': r'\%', '#': r'\#', '&': r'\&', '_': r'\_',
                '^': r'\textasciicircum{}', '~': r'\textasciitilde{}'}
@@ -625,7 +643,8 @@ def validate_item(pid, number, has_solution, has_key=False):
         if not path.is_file() or not path.read_text(encoding='utf-8').strip():
             errors.append(f'{side}.tex missing'); continue
         text = path.read_text(encoding='utf-8')
-        if '[UNREADABLE]' in text: errors.append(f'{side}: unreadable content requires review')
+        # any [UNREADABLE...] variant (a described marker is still a gap in the source)
+        if '[UNREADABLE' in text: errors.append(f'{side}: unreadable content requires review')
         if side == 'solution' and has_key and not has_solution and not text.startswith('\\textbf{Answer:'):
             errors.append('source supplies an answer key: solution must open with the \\textbf{Answer:} key line')
         if side == 'solution' and has_solution:
@@ -662,6 +681,13 @@ def validate_item(pid, number, has_solution, has_key=False):
                 elif sm.group(1).strip() != str(number):
                     errors.append(f'Solution-for {sm.group(1).strip()!r} != local question_number {number!r}')
 
+        if side == 'solution' and (has_solution or has_key) and answer_key.starts_with_answer(text):
+            # What the Builder's key parser actually reads (one visible plain-text key per
+            # sub-question, real numbers, no stray 'Answer:' paragraphs). See answer_key.py.
+            errors.extend(answer_key.answer_errors(text, number, paragraph_range(number),
+                                                   require_headings=has_solution))
+        if side == 'question' and paragraph_range(number) is not None:
+            errors.extend(answer_key.paragraph_stem_errors(text, *paragraph_range(number)))
         if '\\eqno' in text:
             errors.append(f'{side}: \\eqno is not rendered by the app (shows as an error); use \\tag in an equation environment')
         if any('\\tag' in m.group(1) for m in re.finditer(r'\$\$([\s\S]+?)\$\$', text)):
@@ -706,6 +732,7 @@ def extract_item(manifest, item, cfg, run):
     selected = bind_descriptions(selected, cfg)
     by_name = {t.name: t for t in selected}
     prompt = build_prompt(cfg)
+    source_key = '\n'.join(r['answer'] for r in item['question_rows'] if r['answer'])
     allowed = {manifest['question_pdf']: item['question_pages']}
     if manifest['solution_pdf']: allowed[manifest['solution_pdf']] = item['solution_pages']
     metadata = {'paper_id': pid, 'question_number': number, 'source_label': item['question_rows'][0]['title'],
@@ -718,6 +745,9 @@ def extract_item(manifest, item, cfg, run):
                  'source_qtype': [r['qtype'] for r in item['question_rows'] if r['qtype']]}
     from extraction_contract import page_geometry
     metadata['page_geometry'] = page_geometry(manifest, item)
+    hint = item_qtype_hint(item['question_rows'])
+    if hint:
+        metadata['ejee_qtype_hint'] = hint
     metadata['reviewed_diagrams'] = reuse_reviewed(cfg, item, pid, number, run)
     messages = [SystemMessage(content=prompt), HumanMessage(content=json.dumps(metadata, ensure_ascii=False))]
     # Existing resource mapping supplies the images immediately; no searching/indexing calls.
@@ -735,15 +765,19 @@ def extract_item(manifest, item, cfg, run):
     from submission_guard import normalize_figure_references, guard_saved_submission
     from cost_controls import prune_previews
 
+    chosen = {}
+
     def save(kind, latex, qtype=None):
         # Same heading strip, rendering normalization, native validator/saver
         # and post-save guard as the separate submit tools.
         name = 'submit_question' if kind == 'question' else 'submit_solution'
         strip = strip_problem_heading if kind == 'question' else strip_solution_heading
-        latex = normalize_figure_references(normalize_rendering(strip(latex, source_heading(item)), number))
+        latex = normalize_figure_references(
+            normalize_rendering(strip(latex, source_heading(item)), number, source_key))
         native_args = {'paper_id': pid, 'question_number': number, 'latex_content': latex}
         if kind == 'question':
             native_args['qtype'] = qtype or 'unknown'
+            chosen['qtype'] = native_args['qtype']
         result = str(getattr(tools, name).invoke(native_args))
         if result == 'saved':
             guard_saved_submission(pid, number, kind, latex)
@@ -827,7 +861,7 @@ def extract_item(manifest, item, cfg, run):
                 if name == 'submit_solution':
                     args['latex_content'] = strip_solution_heading(args['latex_content'], source_heading(item))
                 if name in ('submit_question', 'submit_solution'):
-                    args['latex_content'] = normalize_rendering(args['latex_content'], number)
+                    args['latex_content'] = normalize_rendering(args['latex_content'], number, source_key)
                     from submission_guard import normalize_figure_references
                     args['latex_content'] = normalize_figure_references(args['latex_content'])
                 if 'paper_id' in args and args['paper_id'] != pid: raise ValueError('Wrong paper ID')
@@ -889,8 +923,14 @@ def extract_item(manifest, item, cfg, run):
                     record['source_note'] = 'question starts mid-sentence: the source card may be missing its opening'
                     record['reason'] = '; '.join(filter(None, [record.get('reason'), record['source_note']]))
                     dump(review_file, record)
-                return {'ok': True, 'turns': turn+1, 'elapsed_sec': round(time.time()-t0, 2),
-                        'figures_held_for_review': sorted(frozen)}
+                result = {'ok': True, 'turns': turn+1, 'elapsed_sec': round(time.time()-t0, 2),
+                          'figures_held_for_review': sorted(frozen)}
+                int_family = hint and hint['confidence'] == 'medium' and chosen.get('qtype') in ('int', 'nni')
+                if hint and chosen.get('qtype') and chosen['qtype'] != hint['qtype'] and not int_family:
+                    # Advisory only: the model's type is kept, the disagreement is recorded for the run report.
+                    # (int vs nni is the sign-rule guess behind a medium hint, not a conflict.)
+                    result['qtype_hint_conflict'] = {'chosen': chosen['qtype'], 'hint': hint}
+                return result
             if not errors:
                 gate_rounds += 1
             messages.append(HumanMessage(content='Completion check failed; correct with same IDs: '
@@ -1155,7 +1195,8 @@ def pack(cfg, run):
                                             item['number'])
             else:
                 after = normalize_rendering(strip_solution_heading(before, source_heading(item)),
-                                            item['number'])
+                                            item['number'],
+                                            '\n'.join(r['answer'] for r in item['question_rows'] if r.get('answer')))
             if after != before:
                 from tools_extractor import verify_latex_syntax
                 verdict = verify_latex_syntax.invoke({"latex_string": after})

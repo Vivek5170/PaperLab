@@ -72,8 +72,14 @@ Saving goes through native `submit_question`/`submit_solution`: LaTeX syntax,
 figure existence and side rules (`qfig*` in question, `sfig*` in solution),
 valid `qtype`. On top of that:
 
-- Answer line `\textbf{Answer: N) ...}`, `Solution for N` heading, every figure
-  referenced, subscript repair inside `equation`/`align`, bare-name fixes.
+- Answer line `\textbf{Answer: N) key}` with a **visible plain-text key** (the
+  Builder's key table ignores math), exactly one per question, or one per
+  sub-question with the real numbers for a passage; `Solution for N` heading,
+  every figure referenced, subscript repair inside `equation`/`align`,
+  bare-name fixes. A key written only as math, a space before the closing
+  brace and an empty key on an option question are repaired when that needs
+  no guessing (`answer_key` is the source of the letters); anything else is
+  reported in `errors` for you to fix.
 - Missing solution must be exactly `no_solution_found`; a key with no worked
   solution uses `No worked solution supplied in source.`
 - Resubmitting the same number **replaces** it, including its figure set.

@@ -215,11 +215,13 @@ class Workspace:
         if report["errors"]:
             return report
 
-        def prepare(tex):
-            return normalize_figure_references(normalize_rendering(tex.strip(), number))
+        def prepare(tex, key=None):
+            return normalize_figure_references(normalize_rendering(tex.strip(), number, key))
 
         qtex = prepare(question_tex)
-        stex = prepare(solution_tex) if solution_tex.strip() != NO_SOLUTION else NO_SOLUTION
+        # the source's own key lets the importer repair a broken Answer line (empty key on an
+        # option question, passage keys); a valid line is never changed
+        stex = prepare(solution_tex, answer_key) if solution_tex.strip() != NO_SOLUTION else NO_SOLUTION
         has_solution = stex != NO_SOLUTION and stex.splitlines()[-1:] != ["No worked solution supplied in source."]
         qdir = directory_manager.ensure_question_dir(paper_id, number)
         # Back up the previous transcription before the native savers replace it.
